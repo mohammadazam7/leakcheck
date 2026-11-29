@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `--github`: prints each finding as a GitHub Actions error annotation.
 - A playground that runs the package in the browser on Pyodide: two sample splits, or
   two CSV files of your own that stay on your machine. Every finding is shown with what
   was measured and the matching command line.

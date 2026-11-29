@@ -78,3 +78,53 @@ def test_unusable_input_exits_two(tmp_path: Path, capsys: pytest.CaptureFixture[
     other = tmp_path / "data.json"
     other.write_text("{}")
     assert main([str(train), str(other), "--target", "churned"]) == 2
+
+
+def test_github_output_is_one_error_annotation_per_finding(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    train, test = _write(tmp_path, leak=True)
+    assert main([str(train), str(test), "--target", "churned", "--github"]) == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "leakcheck: 150 train rows, 50 test rows"
+    assert len(lines) == 2
+    assert lines[1].startswith("::error title=leakcheck single_feature (cancel_reason)::")
+    assert "cancel_reason" in lines[1].split("::", 2)[2]
+
+
+def test_github_output_for_a_clean_split_has_no_annotation(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    train, test = _write(tmp_path, leak=False)
+    assert main([str(train), str(test), "--target", "churned", "--github"]) == 0
+    out = capsys.readouterr().out
+    assert "no leakage found" in out and "::error" not in out
+
+
+def test_annotation_text_is_escaped_so_it_stays_one_command() -> None:
+    from leakcheck.checks import Check, Finding, Report
+    from leakcheck.cli import _github
+
+    report = Report(
+        10,
+        5,
+        (
+            Finding(Check.SINGLE_FEATURE, "a:b,c", 1.0, "100% of rows\nsecond line: yes"),
+            Finding(Check.ROW_OVERLAP, None, 3.0, "3 test rows are also in train"),
+        ),
+    )
+    lines = _github(report).splitlines()
+    assert lines[1] == (
+        "::error title=leakcheck single_feature (a%3Ab%2Cc)::100%25 of rows%0Asecond line: yes"
+    )
+    assert lines[2] == "::error title=leakcheck row_overlap::3 test rows are also in train"
+
+
+def test_json_and_github_cannot_be_combined(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    train, test = _write(tmp_path, leak=False)
+    with pytest.raises(SystemExit) as stopped:
+        main([str(train), str(test), "--target", "churned", "--json", "--github"])
+    assert stopped.value.code == 2
+    assert "not allowed with" in capsys.readouterr().err
