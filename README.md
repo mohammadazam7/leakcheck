@@ -70,6 +70,19 @@ def test_the_training_split_does_not_leak():
 test with every finding in the message. For the report itself, call
 `leakcheck.checks.check` with Arrow tables.
 
+## In GitHub Actions
+
+With `--github`, each finding is printed as an error annotation, so it shows on the job
+summary and on the pull request, and the step fails because the exit status is 1:
+
+```yaml
+- run: pip install git+https://github.com/mohammadazam7/leakcheck
+- run: leakcheck data/train.parquet data/test.parquet --target churned --entity customer_id --github
+```
+
+`--github` is on the main branch and not in v0.1.0, so the install line above has no
+tag; pin it to the next release once there is one.
+
 ## Limits
 
 - It finds leaks that show up in the data. A feature that is computed from the future

@@ -58,6 +58,28 @@ def _json(report: Report) -> str:
     )
 
 
+def _escape(text: str, *, in_property: bool = False) -> str:
+    """Escape text for a GitHub Actions workflow command, which is one line and uses
+    ``%``, ``:`` and ``,`` as syntax."""
+    out = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    return out.replace(":", "%3A").replace(",", "%2C") if in_property else out
+
+
+def _github(report: Report) -> str:
+    """One ``::error`` workflow command per finding, so that a run inside GitHub Actions
+    shows each finding as an annotation on the job and the pull request. The plain
+    summary line comes first and is ordinary log output."""
+    lines = [f"leakcheck: {report.train_rows} train rows, {report.test_rows} test rows"]
+    if report.clean:
+        lines.append("no leakage found")
+    for finding in report.findings:
+        title = f"leakcheck {finding.check.value}"
+        if finding.column is not None:
+            title += f" ({finding.column})"
+        lines.append(f"::error title={_escape(title, in_property=True)}::{_escape(finding.detail)}")
+    return "\n".join(lines)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="leakcheck", description="Find data leakage in a train/test split."
@@ -75,7 +97,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--ignore", action="append", default=[], help="a column to leave out (repeatable)"
     )
-    parser.add_argument("--json", action="store_true", help="print the report as JSON")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--json", action="store_true", help="print the report as JSON")
+    output.add_argument(
+        "--github",
+        action="store_true",
+        help="print each finding as a GitHub Actions error annotation",
+    )
     parser.add_argument("--version", action="version", version=f"leakcheck {__version__}")
     return parser
 
@@ -95,7 +123,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (LeakcheckError, OSError, pa.ArrowInvalid) as error:
         print(f"leakcheck: {error}", file=sys.stderr)
         return 2
-    print(_json(report) if args.json else _text(report))
+    if args.json:
+        print(_json(report))
+    else:
+        print(_github(report) if args.github else _text(report))
     return 0 if report.clean else 1
 
 
