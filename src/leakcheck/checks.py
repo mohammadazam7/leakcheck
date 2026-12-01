@@ -52,6 +52,7 @@ class Check(Enum):
     ROW_OVERLAP = "row_overlap"
     ENTITY_OVERLAP = "entity_overlap"
     TIME = "time"
+    AFTER_ROW_TIME = "after_row_time"
 
 
 @dataclass(frozen=True)
@@ -281,6 +282,51 @@ def _time(train: pa.Table, test: pa.Table, time: str, features: dict[str, _Kind]
     return findings
 
 
+AFTER_ROW_SHARE = 0.5
+
+
+def _after_row_time(
+    train: pa.Table, test: pa.Table, time: str, features: dict[str, _Kind]
+) -> list[Finding]:
+    """Date columns that are usually later than the row's own time.
+
+    The cutoff check above cannot see a column such as a follow-up date on an early
+    training row: it is well before the cutoff and still after the moment the row
+    describes. Such a column need not predict anything to be a problem. It would not
+    exist when a prediction is made, so a model trained on it cannot be run.
+
+    A column is reported when it is later than the row's time in at least half of the
+    rows where both are present. Half, because a date that is sometimes later (a planned
+    delivery date, say) is ordinary, while one that almost always is was written
+    afterwards. It is a prompt to check, not a verdict: a date known in advance, such as
+    a booked appointment, is also later than the row's time.
+    """
+    findings = []
+    moments = [*train[time].to_pylist(), *test[time].to_pylist()]
+    for name, kind in features.items():
+        if kind is not _Kind.DATE:
+            continue
+        values = [*train[name].to_pylist(), *test[name].to_pylist()]
+        pairs = [
+            (v, m) for v, m in zip(values, moments, strict=True) if v is not None and m is not None
+        ]
+        if not pairs:
+            continue
+        after = sum(_later(v, m) for v, m in pairs)
+        share = after / len(pairs)
+        if share >= AFTER_ROW_SHARE:
+            findings.append(
+                Finding(
+                    Check.AFTER_ROW_TIME,
+                    name,
+                    share,
+                    f"{name} is later than the row's own {time} in {after} of {len(pairs)} rows "
+                    f"({share:.1%}): check that it is known when a prediction is made",
+                )
+            )
+    return findings
+
+
 def _later(value: object, cutoff: object) -> bool:
     """``value > cutoff`` for dates and timestamps, comparing a date with a timestamp by day."""
     if not isinstance(value, dt.date) or not isinstance(cutoff, dt.date):
@@ -352,4 +398,5 @@ def check(
     findings += _entity_overlap(train, test, entities)
     if time is not None:
         findings += _time(train, test, time, features)
+        findings += _after_row_time(train, test, time, features)
     return Report(train.num_rows, test.num_rows, tuple(findings))
