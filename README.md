@@ -71,6 +71,20 @@ def test_the_training_split_does_not_leak():
 test with every finding in the message. For the report itself, call
 `leakcheck.checks.check` with Arrow tables.
 
+## Accepting a finding
+
+Some findings are real and fine: a booked appointment date is later than the row's own
+time and is known in advance. Once someone has looked, say so on the command line:
+
+```bash
+leakcheck train.parquet test.parquet --target churned --time seen_at --accept after_row_time:booked_on
+```
+
+The finding is still printed, marked accepted, and no longer fails the run. Acceptance
+is one check on one column. There is no switch for a whole check, because that would
+also hide findings nobody has looked at. An `--accept` that matches nothing is reported
+so that stale ones get removed.
+
 ## In GitHub Actions
 
 With `--github`, each finding is printed as an error annotation, so it shows on the job

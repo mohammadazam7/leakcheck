@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `--accept CHECK:COLUMN`: a reviewed finding is still printed, marked accepted, and no
+  longer fails the run. An acceptance that matches nothing is reported.
 - `after_row_time` check: with `--time`, date columns that are later than the row's own
   time in at least half of the rows, whether or not they predict the target.
 - `--github`: prints each finding as a GitHub Actions error annotation.

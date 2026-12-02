@@ -17,7 +17,7 @@ import pyarrow.csv as pacsv
 import pyarrow.parquet as pq
 
 from leakcheck import __version__
-from leakcheck.checks import LeakcheckError, Report, align, check
+from leakcheck.checks import Check, LeakcheckError, Report, align, check
 
 
 def read_table(path: Path) -> pa.Table:
@@ -104,6 +104,14 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="print each finding as a GitHub Actions error annotation",
     )
+    parser.add_argument(
+        "--accept",
+        action="append",
+        default=[],
+        metavar="CHECK:COLUMN",
+        help="a finding that has been looked at and is fine, such as after_row_time:booked_on; "
+        "it is still printed, marked accepted, and no longer fails the run (repeatable)",
+    )
     parser.add_argument("--version", action="version", version=f"leakcheck {__version__}")
     return parser
 
@@ -123,11 +131,45 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (LeakcheckError, OSError, pa.ArrowInvalid) as error:
         print(f"leakcheck: {error}", file=sys.stderr)
         return 2
+    try:
+        accepted = _accepted(args.accept)
+    except LeakcheckError as error:
+        print(f"leakcheck: {error}", file=sys.stderr)
+        return 2
+    kept = tuple(f for f in report.findings if (f.check, f.column) not in accepted)
+    waved = [f for f in report.findings if (f.check, f.column) in accepted]
+    report = Report(report.train_rows, report.test_rows, kept)
     if args.json:
         print(_json(report))
     else:
         print(_github(report) if args.github else _text(report))
+    # Accepted findings and stale acceptances go to stderr, so the JSON on stdout stays
+    # one document and nothing accepted disappears from the log.
+    for finding in waved:
+        print(f"accepted [{finding.check.value}] {finding.detail}", file=sys.stderr)
+    found = {(f.check, f.column) for f in waved}
+    for check_kind, column in sorted(accepted - found, key=lambda pair: (pair[0].value, pair[1])):
+        print(
+            f"leakcheck: --accept {check_kind.value}:{column} matched no finding; remove it",
+            file=sys.stderr,
+        )
     return 0 if report.clean else 1
+
+
+def _accepted(values: Sequence[str]) -> set[tuple[Check, str]]:
+    """Parse ``CHECK:COLUMN`` pairs. A finding is accepted one column at a time: there is
+    no way to switch a whole check off, because that would also hide findings nobody
+    has looked at yet."""
+    known = {check.value: check for check in Check}
+    pairs = set()
+    for value in values:
+        name, _, column = value.partition(":")
+        if name not in known or not column:
+            raise LeakcheckError(
+                f"--accept {value!r} is not CHECK:COLUMN; checks are {', '.join(sorted(known))}"
+            )
+        pairs.add((known[name], column))
+    return pairs
 
 
 if __name__ == "__main__":
