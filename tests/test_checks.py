@@ -118,9 +118,10 @@ def test_another_date_from_after_the_cutoff_is_found() -> None:
     ]
     table = pa.table(columns)
     train, test = table.slice(0, 300), table.slice(300)
-    [finding] = check(train, test, target="churned", time="seen_at").findings
+    finding, own_time = check(train, test, target="churned", time="seen_at").findings
     assert finding.column == "closed_on"
     assert "later than the cutoff" in finding.detail
+    assert (own_time.check, own_time.column) == (Check.AFTER_ROW_TIME, "closed_on")
 
 
 def test_identifiers_and_ignored_columns_are_not_features() -> None:
@@ -168,3 +169,64 @@ def test_a_field_filled_only_after_the_outcome_is_found_from_its_gaps() -> None:
     train, test = _split(columns)
     findings = check(train, test, target="churned").by_check(Check.SINGLE_FEATURE)
     assert sorted(f.column for f in findings) == ["cancel_reason", "refund_amount"]
+
+
+def _visits() -> tuple[dict[str, list[object]], dt.datetime]:
+    columns = _clean()
+    start = dt.datetime(2026, 1, 1)
+    columns["seen_at"] = [start + dt.timedelta(days=i) for i in range(N)]
+    return columns, start
+
+
+def test_a_date_written_after_each_row_is_found_even_when_it_predicts_nothing() -> None:
+    columns, start = _visits()
+    # A follow-up a few days after every visit, whatever the outcome: no signal at all,
+    # and for the early rows well before the cutoff, so the cutoff check cannot see it.
+    columns["followup_on"] = [(start + dt.timedelta(days=i + 3 + i % 4)).date() for i in range(N)]
+    table = pa.table(columns)
+    train, test = table.slice(0, 300), table.slice(300)
+    findings = check(train, test, target="churned", time="seen_at").findings
+    own = [f for f in findings if f.check is Check.AFTER_ROW_TIME]
+    assert [f.column for f in own] == ["followup_on"]
+    assert own[0].value == 1.0
+    assert f"in {N} of {N} rows (100.0%)" in own[0].detail
+    assert "known when a prediction is made" in own[0].detail
+    assert not [f for f in findings if f.check is Check.SINGLE_FEATURE]
+
+
+def test_dates_before_or_only_sometimes_after_the_row_are_left_alone() -> None:
+    columns, start = _visits()
+    columns["signed_up_on"] = [(start + dt.timedelta(days=i - 40)).date() for i in range(N)]
+    columns["same_day"] = [(start + dt.timedelta(days=i)).date() for i in range(N)]
+    # Later than the visit in a quarter of the rows only.
+    columns["renewal_on"] = [
+        (start + dt.timedelta(days=i + (5 if i % 4 == 0 else -5))).date() for i in range(N)
+    ]
+    table = pa.table(columns)
+    train, test = table.slice(0, 300), table.slice(300)
+    report = check(train, test, target="churned", time="seen_at")
+    assert not [f for f in report.findings if f.check is Check.AFTER_ROW_TIME]
+
+
+def test_missing_dates_are_left_out_of_the_share() -> None:
+    columns, start = _visits()
+    columns["followup_on"] = [
+        (start + dt.timedelta(days=i + 2)).date() if i % 10 == 0 else None for i in range(N)
+    ]
+    table = pa.table(columns)
+    train, test = table.slice(0, 300), table.slice(300)
+    own = [
+        f
+        for f in check(train, test, target="churned", time="seen_at").findings
+        if f.check is Check.AFTER_ROW_TIME
+    ]
+    assert len(own) == 1 and f"in {N // 10} of {N // 10} rows" in own[0].detail
+
+
+def test_the_check_needs_a_time_column() -> None:
+    columns, start = _visits()
+    columns["followup_on"] = [(start + dt.timedelta(days=i + 3)).date() for i in range(N)]
+    table = pa.table(columns)
+    train, test = table.slice(0, 300), table.slice(300)
+    report = check(train, test, target="churned", ignore=["seen_at"])
+    assert not [f for f in report.findings if f.check is Check.AFTER_ROW_TIME]

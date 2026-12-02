@@ -48,6 +48,7 @@ Python 3.11 or later. The only dependency is pyarrow.
 | `row_overlap` | Test rows that also appear in training, identical in every column: the same record copied to both sides. |
 | `entity_overlap` | Values of an `--entity` column, such as a customer or patient ID, with rows on both sides. |
 | `time` | With `--time`, training rows dated at or after the first test row, and other date columns holding values later than that in training rows. |
+| `after_row_time` | With `--time`, another date column that is later than the row's own time in at least half of the rows: a follow-up date, a closing date. It need not predict anything to matter, because it would not exist when a prediction is made. A date known in advance, such as a booked appointment, is flagged too, so treat it as a prompt to check. |
 
 Every finding says what was measured, so you can decide whether it is a real leak or a
 feature that is legitimately that strong. Exit status is 0 with no findings, 1 with
@@ -85,8 +86,9 @@ tag; pin it to the next release once there is one.
 
 ## Limits
 
-- It finds leaks that show up in the data. A feature that is computed from the future
-  but is not strongly predictive on its own will not be flagged.
+- It finds leaks that show up in the data. A feature computed from the future that is
+  not strongly predictive on its own is only caught when it is a date and `--time` is
+  given (`after_row_time`); a count or an amount filled in afterwards is not.
 - The single-feature check looks at one column at a time; a leak spread across two
   columns that only reveal the target together is missed.
 - Columns are classified from their types: strings that are almost all distinct are

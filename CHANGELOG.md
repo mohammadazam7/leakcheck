@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `after_row_time` check: with `--time`, date columns that are later than the row's own
+  time in at least half of the rows, whether or not they predict the target.
 - `--github`: prints each finding as a GitHub Actions error annotation.
 - A playground that runs the package in the browser on Pyodide: two sample splits, or
   two CSV files of your own that stay on your machine. Every finding is shown with what
