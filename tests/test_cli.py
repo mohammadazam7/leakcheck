@@ -128,3 +128,47 @@ def test_json_and_github_cannot_be_combined(
         main([str(train), str(test), "--target", "churned", "--json", "--github"])
     assert stopped.value.code == 2
     assert "not allowed with" in capsys.readouterr().err
+
+
+def test_an_accepted_finding_is_still_shown_and_no_longer_fails_the_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    train, test = _write(tmp_path, leak=True)
+    base = [str(train), str(test), "--target", "churned"]
+    assert main(base) == 1
+    capsys.readouterr()
+    assert main([*base, "--accept", "single_feature:cancel_reason"]) == 0
+    captured = capsys.readouterr()
+    assert "no leakage found" in captured.out
+    assert captured.err.startswith("accepted [single_feature] ") and "cancel_reason" in captured.err
+
+
+def test_accepting_one_column_does_not_hide_the_same_check_on_another(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    train, test = _write(tmp_path, leak=True)
+    code = main([str(train), str(test), "--target", "churned", "--accept", "single_feature:plan"])
+    captured = capsys.readouterr()
+    assert code == 1 and "[single_feature]" in captured.out
+    assert "--accept single_feature:plan matched no finding; remove it" in captured.err
+
+
+def test_json_output_leaves_accepted_findings_out_of_the_document(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    train, test = _write(tmp_path, leak=True)
+    args = [str(train), str(test), "--target", "churned", "--json"]
+    assert main([*args, "--accept", "single_feature:cancel_reason"]) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["findings"] == []
+    assert "accepted [single_feature]" in captured.err
+
+
+def test_a_malformed_acceptance_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    train, test = _write(tmp_path, leak=False)
+    base = [str(train), str(test), "--target", "churned"]
+    for bad in ("single_feature", "everything:plan", "single_feature:"):
+        assert main([*base, "--accept", bad]) == 2
+        assert "is not CHECK:COLUMN; checks are after_row_time" in capsys.readouterr().err
