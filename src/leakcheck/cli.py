@@ -112,6 +112,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="a finding that has been looked at and is fine, such as after_row_time:booked_on; "
         "it is still printed, marked accepted, and no longer fails the run (repeatable)",
     )
+    parser.add_argument(
+        "--accept-file",
+        type=Path,
+        metavar="PATH",
+        help="a file of accepted findings, one CHECK:COLUMN per line, each followed by "
+        "# and the reason it is fine; a line without a reason is refused",
+    )
     parser.add_argument("--version", action="version", version=f"leakcheck {__version__}")
     return parser
 
@@ -133,6 +140,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     try:
         accepted = _accepted(args.accept)
+        if args.accept_file is not None:
+            accepted |= _accepted(_accept_file(args.accept_file))
     except LeakcheckError as error:
         print(f"leakcheck: {error}", file=sys.stderr)
         return 2
@@ -154,6 +163,31 @@ def main(argv: Sequence[str] | None = None) -> int:
             file=sys.stderr,
         )
     return 0 if report.clean else 1
+
+
+def _accept_file(path: Path) -> list[str]:
+    """The ``CHECK:COLUMN`` entries of an acceptance file.
+
+    Each entry must carry a reason after ``#``. On the command line an acceptance is a
+    decision someone just made; in a file it outlives that person, and the reason is the
+    only thing that lets the next reader tell a judgement from a silenced warning.
+    Blank lines and lines that are only a comment are skipped.
+    """
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as error:
+        raise LeakcheckError(f"cannot read {path}: {error.strerror or error}") from None
+    entries = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        entry, _, reason = line.partition("#")
+        if not entry.strip():
+            continue
+        if not reason.strip():
+            raise LeakcheckError(
+                f"{path} line {number}: {entry.strip()} has no reason; write one after #"
+            )
+        entries.append(entry.strip())
+    return entries
 
 
 def _accepted(values: Sequence[str]) -> set[tuple[Check, str]]:

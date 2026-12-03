@@ -85,6 +85,17 @@ is one check on one column. There is no switch for a whole check, because that w
 also hide findings nobody has looked at. An `--accept` that matches nothing is reported
 so that stale ones get removed.
 
+Acceptances that should last go in a file, one per line, each with its reason:
+
+```text
+# accepted.txt
+after_row_time:booked_on   # appointments are booked ahead, checked with the clinic team
+```
+
+`--accept-file accepted.txt` reads it. An entry without a reason is refused: in a file
+an acceptance outlives the person who made it, and the reason is what lets the next
+reader tell a judgement from a silenced warning.
+
 ## In GitHub Actions
 
 With `--github`, each finding is printed as an error annotation, so it shows on the job

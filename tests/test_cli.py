@@ -172,3 +172,53 @@ def test_a_malformed_acceptance_is_refused(
     for bad in ("single_feature", "everything:plan", "single_feature:"):
         assert main([*base, "--accept", bad]) == 2
         assert "is not CHECK:COLUMN; checks are after_row_time" in capsys.readouterr().err
+
+
+def test_an_acceptance_file_needs_a_reason_on_every_entry(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    train, test = _write(tmp_path, leak=True)
+    base = [str(train), str(test), "--target", "churned"]
+    accepted = tmp_path / "accepted.txt"
+    accepted.write_text(
+        "# findings we have looked at\n"
+        "\n"
+        "single_feature:cancel_reason  # filled in by support after the call, known issue 12\n"
+    )
+    assert main([*base, "--accept-file", str(accepted)]) == 0
+    assert "accepted [single_feature]" in capsys.readouterr().err
+
+    accepted.write_text("single_feature:cancel_reason\n")
+    assert main([*base, "--accept-file", str(accepted)]) == 2
+    assert "line 1: single_feature:cancel_reason has no reason" in capsys.readouterr().err
+    accepted.write_text("single_feature:cancel_reason #   \n")
+    assert main([*base, "--accept-file", str(accepted)]) == 2
+    capsys.readouterr()
+    accepted.write_text("nonsense:plan  # because\n")
+    assert main([*base, "--accept-file", str(accepted)]) == 2
+    assert "is not CHECK:COLUMN" in capsys.readouterr().err
+    assert main([*base, "--accept-file", str(tmp_path / "missing.txt")]) == 2
+    assert "cannot read" in capsys.readouterr().err
+
+
+def test_the_file_and_the_flag_add_up_and_stale_entries_are_reported(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    train, test = _write(tmp_path, leak=True)
+    accepted = tmp_path / "accepted.txt"
+    accepted.write_text("single_feature:plan  # reviewed in March\n")
+    code = main(
+        [
+            str(train),
+            str(test),
+            "--target",
+            "churned",
+            "--accept-file",
+            str(accepted),
+            "--accept",
+            "single_feature:cancel_reason",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert code == 0 and "accepted [single_feature]" in captured.err
+    assert "--accept single_feature:plan matched no finding; remove it" in captured.err
