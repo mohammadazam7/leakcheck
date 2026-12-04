@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `--strict-accept`: an acceptance that matches no finding fails the run.
 - `--accept-file PATH`: accepted findings kept in a file, each with a required reason.
 - `--accept CHECK:COLUMN`: a reviewed finding is still printed, marked accepted, and no
   longer fails the run. An acceptance that matches nothing is reported.
