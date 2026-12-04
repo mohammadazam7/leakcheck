@@ -222,3 +222,18 @@ def test_the_file_and_the_flag_add_up_and_stale_entries_are_reported(
     captured = capsys.readouterr()
     assert code == 0 and "accepted [single_feature]" in captured.err
     assert "--accept single_feature:plan matched no finding; remove it" in captured.err
+
+
+def test_strict_accept_fails_a_run_with_a_stale_acceptance(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    train, test = _write(tmp_path, leak=False)
+    base = [str(train), str(test), "--target", "churned", "--accept", "single_feature:plan"]
+    assert main(base) == 0
+    assert main([*base, "--strict-accept"]) == 1
+    assert "matched no finding" in capsys.readouterr().err
+    (tmp_path / "leaky").mkdir()
+    leaky_train, leaky_test = _write(tmp_path / "leaky", leak=True)
+    used = [str(leaky_train), str(leaky_test), "--target", "churned"]
+    used += ["--accept", "single_feature:cancel_reason", "--strict-accept"]
+    assert main(used) == 0

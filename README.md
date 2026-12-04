@@ -83,7 +83,8 @@ leakcheck train.parquet test.parquet --target churned --time seen_at --accept af
 The finding is still printed, marked accepted, and no longer fails the run. Acceptance
 is one check on one column. There is no switch for a whole check, because that would
 also hide findings nobody has looked at. An `--accept` that matches nothing is reported
-so that stale ones get removed.
+so that stale ones get removed, and with `--strict-accept` it fails the run, which keeps
+an acceptance file from filling up with entries nobody needs.
 
 Acceptances that should last go in a file, one per line, each with its reason:
 

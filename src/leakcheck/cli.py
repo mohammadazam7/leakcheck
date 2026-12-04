@@ -119,6 +119,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="a file of accepted findings, one CHECK:COLUMN per line, each followed by "
         "# and the reason it is fine; a line without a reason is refused",
     )
+    parser.add_argument(
+        "--strict-accept",
+        action="store_true",
+        help="fail the run when an acceptance matches no finding, so stale ones cannot "
+        "pile up unnoticed in an acceptance file",
+    )
     parser.add_argument("--version", action="version", version=f"leakcheck {__version__}")
     return parser
 
@@ -157,12 +163,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     for finding in waved:
         print(f"accepted [{finding.check.value}] {finding.detail}", file=sys.stderr)
     found = {(f.check, f.column) for f in waved}
-    for check_kind, column in sorted(accepted - found, key=lambda pair: (pair[0].value, pair[1])):
+    stale = sorted(accepted - found, key=lambda pair: (pair[0].value, pair[1]))
+    for check_kind, column in stale:
         print(
             f"leakcheck: --accept {check_kind.value}:{column} matched no finding; remove it",
             file=sys.stderr,
         )
-    return 0 if report.clean else 1
+    if not report.clean:
+        return 1
+    return 1 if stale and args.strict_accept else 0
 
 
 def _accept_file(path: Path) -> list[str]:
