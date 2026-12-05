@@ -17,7 +17,7 @@ import pyarrow.csv as pacsv
 import pyarrow.parquet as pq
 
 from leakcheck import __version__
-from leakcheck.checks import Check, LeakcheckError, Report, align, check
+from leakcheck.checks import Check, Finding, LeakcheckError, Report, align, check
 
 
 def read_table(path: Path) -> pa.Table:
@@ -80,6 +80,33 @@ def _github(report: Report) -> str:
     return "\n".join(lines)
 
 
+def _cell(text: str) -> str:
+    """Text that stays inside one Markdown table cell."""
+    return text.replace("|", "\\|").replace("\r", " ").replace("\n", " ")
+
+
+def _markdown(report: Report, accepted: Sequence[Finding] = ()) -> str:
+    """The report as a Markdown section, for a pull request comment or the job summary
+    that GitHub Actions shows on the run page (the file named by
+    ``$GITHUB_STEP_SUMMARY``). Accepted findings are listed too, marked as such, so a
+    reviewer sees what was waved through and not only what failed."""
+    lines = [
+        "### leakcheck",
+        "",
+        f"{report.train_rows:,} train rows, {report.test_rows:,} test rows.",
+        "",
+    ]
+    if report.clean and not accepted:
+        lines.append("No leakage found.")
+        return "\n".join(lines) + "\n"
+    lines += ["| Status | Check | Column | Finding |", "|---|---|---|---|"]
+    rows = [("fails", f) for f in report.findings] + [("accepted", f) for f in accepted]
+    for status, finding in rows:
+        column = "" if finding.column is None else f"`{_cell(finding.column)}`"
+        lines.append(f"| {status} | {finding.check.value} | {column} | {_cell(finding.detail)} |")
+    return "\n".join(lines) + "\n"
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="leakcheck", description="Find data leakage in a train/test split."
@@ -125,6 +152,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="fail the run when an acceptance matches no finding, so stale ones cannot "
         "pile up unnoticed in an acceptance file",
     )
+    parser.add_argument(
+        "--summary",
+        type=Path,
+        metavar="PATH",
+        help="also append the report as a Markdown table to PATH, such as "
+        "$GITHUB_STEP_SUMMARY, accepted findings included",
+    )
     parser.add_argument("--version", action="version", version=f"leakcheck {__version__}")
     return parser
 
@@ -158,6 +192,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(_json(report))
     else:
         print(_github(report) if args.github else _text(report))
+    if args.summary is not None:
+        try:
+            with args.summary.open("a", encoding="utf-8") as summary:
+                summary.write(_markdown(report, waved))
+        except OSError as error:
+            print(f"leakcheck: {error}", file=sys.stderr)
+            return 2
     # Accepted findings and stale acceptances go to stderr, so the JSON on stdout stays
     # one document and nothing accepted disappears from the log.
     for finding in waved:
