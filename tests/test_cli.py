@@ -237,3 +237,30 @@ def test_strict_accept_fails_a_run_with_a_stale_acceptance(
     used = [str(leaky_train), str(leaky_test), "--target", "churned"]
     used += ["--accept", "single_feature:cancel_reason", "--strict-accept"]
     assert main(used) == 0
+
+
+def test_summary_appends_a_markdown_table_with_accepted_findings(tmp_path: Path) -> None:
+    train, test = _write(tmp_path, leak=True)
+    summary = tmp_path / "summary.md"
+    summary.write_text("earlier step\n")
+    assert main([str(train), str(test), "--target", "churned", "--summary", str(summary)]) == 1
+    args = [str(train), str(test), "--target", "churned", "--summary", str(summary)]
+    assert main([*args, "--accept", "single_feature:cancel_reason"]) == 0
+    text = summary.read_text()
+    assert text.startswith("earlier step\n### leakcheck\n")
+    rows = [line for line in text.splitlines() if line.startswith("| ")]
+    assert rows[0] == "| Status | Check | Column | Finding |"
+    assert rows[1].startswith("| fails | single_feature | `cancel_reason` |")
+    assert rows[3].startswith("| accepted | single_feature | `cancel_reason` |")
+
+
+def test_summary_of_a_clean_split_and_cell_escaping(tmp_path: Path) -> None:
+    from leakcheck.checks import Check, Finding, Report
+    from leakcheck.cli import _markdown
+
+    train, test = _write(tmp_path, leak=False)
+    summary = tmp_path / "summary.md"
+    assert main([str(train), str(test), "--target", "churned", "--summary", str(summary)]) == 0
+    assert summary.read_text().endswith("No leakage found.\n")
+    report = Report(10, 5, (Finding(Check.SINGLE_FEATURE, "a|b", 1.0, "x | y\nz"),))
+    assert _markdown(report).splitlines()[-1] == "| fails | single_feature | `a\\|b` | x \\| y z |"

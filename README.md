@@ -107,8 +107,13 @@ summary and on the pull request, and the step fails because the exit status is 1
 - run: leakcheck data/train.parquet data/test.parquet --target churned --entity customer_id --github
 ```
 
-`--github` is on the main branch and not in v0.1.0, so the install line above has no
-tag; pin it to the next release once there is one.
+`--summary "$GITHUB_STEP_SUMMARY"` also appends the report as a Markdown table to the
+run's summary page, with accepted findings listed and marked, so a reviewer sees what
+was waved through as well as what failed. Each row has a status (`fails` or
+`accepted`), the check, the column and the same finding text as the plain output.
+
+`--github` and `--summary` are on the main branch and not in v0.1.0, so the install line
+above has no tag; pin it to the next release once there is one.
 
 ## Limits
 
