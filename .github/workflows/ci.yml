@@ -45,6 +45,25 @@ jobs:
       - run: pip install -r requirements-dev.lock && pip install -e . --no-deps
       - run: pytest --cov=leakcheck --cov-report=term-missing
 
+  example:
+    name: Example split (the planted leaks must be found)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.lock && pip install -e . --no-deps
+      - run: python examples/make_churn_split.py out
+      # The split is careless on purpose: exit status 1 (leaks found) is the pass here,
+      # and the findings go to this run's summary page.
+      - run: |
+          set +e
+          leakcheck out/train.csv out/test.csv --target churned --entity customer_id \
+            --time month --summary "$GITHUB_STEP_SUMMARY"
+          test $? -eq 1
+
   playground:
     name: Playground (type-check, test, build)
     runs-on: ubuntu-latest

@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- CI runs leakcheck on the example churn split and passes only if it finds the planted
+  leaks, with the table on the run's summary page.
 - `--summary PATH`: appends the report as a Markdown table to a file such as
   `$GITHUB_STEP_SUMMARY`, accepted findings included and marked.
 - `--strict-accept`: an acceptance that matches no finding fails the run.
