@@ -85,6 +85,10 @@ def _cell(text: str) -> str:
     return text.replace("|", "\\|").replace("\r", " ").replace("\n", " ")
 
 
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}" + ("" if n == 1 else "s")
+
+
 def _markdown(report: Report, accepted: Sequence[Finding] = ()) -> str:
     """The report as a Markdown section, for a pull request comment or the job summary
     that GitHub Actions shows on the run page (the file named by
@@ -93,7 +97,8 @@ def _markdown(report: Report, accepted: Sequence[Finding] = ()) -> str:
     lines = [
         "### leakcheck",
         "",
-        f"{report.train_rows:,} train rows, {report.test_rows:,} test rows.",
+        f"{report.train_rows:,} train rows, {report.test_rows:,} test rows: "
+        f"{_plural(len(report.findings), 'finding')} failing, {len(accepted)} accepted.",
         "",
     ]
     if report.clean and not accepted:
