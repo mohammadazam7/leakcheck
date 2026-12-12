@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The `--summary` heading counts failing and accepted findings.
 - CI runs leakcheck on the example churn split and passes only if it finds the planted
   leaks, with the table on the run's summary page.
 - `--summary PATH`: appends the report as a Markdown table to a file such as

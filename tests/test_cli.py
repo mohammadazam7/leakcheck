@@ -264,3 +264,15 @@ def test_summary_of_a_clean_split_and_cell_escaping(tmp_path: Path) -> None:
     assert summary.read_text().endswith("No leakage found.\n")
     report = Report(10, 5, (Finding(Check.SINGLE_FEATURE, "a|b", 1.0, "x | y\nz"),))
     assert _markdown(report).splitlines()[-1] == "| fails | single_feature | `a\\|b` | x \\| y z |"
+
+
+def test_the_summary_heading_counts_failing_and_accepted_findings() -> None:
+    from leakcheck.checks import Check, Finding, Report
+    from leakcheck.cli import _markdown
+
+    one = Finding(Check.SINGLE_FEATURE, "a", 1.0, "x")
+    two = Finding(Check.SINGLE_FEATURE, "b", 1.0, "y")
+    lines = _markdown(Report(10, 5, (one,)), [two]).splitlines()
+    assert lines[2] == "10 train rows, 5 test rows: 1 finding failing, 1 accepted."
+    clean = _markdown(Report(10, 5, ())).splitlines()
+    assert clean[2] == "10 train rows, 5 test rows: 0 findings failing, 0 accepted."
