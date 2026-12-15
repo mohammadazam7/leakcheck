@@ -89,7 +89,11 @@ def _plural(n: int, word: str) -> str:
     return f"{n} {word}" + ("" if n == 1 else "s")
 
 
-def _markdown(report: Report, accepted: Sequence[Finding] = ()) -> str:
+def _markdown(
+    report: Report,
+    accepted: Sequence[Finding] = (),
+    stale: Sequence[tuple[Check, str | None]] = (),
+) -> str:
     """The report as a Markdown section, for a pull request comment or the job summary
     that GitHub Actions shows on the run page (the file named by
     ``$GITHUB_STEP_SUMMARY``). Accepted findings are listed too, marked as such, so a
@@ -103,12 +107,17 @@ def _markdown(report: Report, accepted: Sequence[Finding] = ()) -> str:
     ]
     if report.clean and not accepted:
         lines.append("No leakage found.")
-        return "\n".join(lines) + "\n"
-    lines += ["| Status | Check | Column | Finding |", "|---|---|---|---|"]
-    rows = [("fails", f) for f in report.findings] + [("accepted", f) for f in accepted]
-    for status, finding in rows:
-        column = "" if finding.column is None else f"`{_cell(finding.column)}`"
-        lines.append(f"| {status} | {finding.check.value} | {column} | {_cell(finding.detail)} |")
+    else:
+        lines += ["| Status | Check | Column | Finding |", "|---|---|---|---|"]
+        rows = [("fails", f) for f in report.findings] + [("accepted", f) for f in accepted]
+        for status, finding in rows:
+            column = "" if finding.column is None else f"`{_cell(finding.column)}`"
+            lines.append(
+                f"| {status} | {finding.check.value} | {column} | {_cell(finding.detail)} |"
+            )
+    if stale:
+        lines += ["", "Acceptances that matched no finding, safe to remove:", ""]
+        lines += [f"- `{check.value}:{column}`" for check, column in stale]
     return "\n".join(lines) + "\n"
 
 
@@ -197,10 +206,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(_json(report))
     else:
         print(_github(report) if args.github else _text(report))
+    found = {(f.check, f.column) for f in waved}
+    stale = sorted(accepted - found, key=lambda pair: (pair[0].value, pair[1] or ""))
     if args.summary is not None:
         try:
             with args.summary.open("a", encoding="utf-8") as summary:
-                summary.write(_markdown(report, waved))
+                summary.write(_markdown(report, waved, stale))
         except OSError as error:
             print(f"leakcheck: {error}", file=sys.stderr)
             return 2
@@ -208,8 +219,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     # one document and nothing accepted disappears from the log.
     for finding in waved:
         print(f"accepted [{finding.check.value}] {finding.detail}", file=sys.stderr)
-    found = {(f.check, f.column) for f in waved}
-    stale = sorted(accepted - found, key=lambda pair: (pair[0].value, pair[1]))
     for check_kind, column in stale:
         print(
             f"leakcheck: --accept {check_kind.value}:{column} matched no finding; remove it",

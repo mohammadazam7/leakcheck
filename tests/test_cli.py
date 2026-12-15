@@ -276,3 +276,15 @@ def test_the_summary_heading_counts_failing_and_accepted_findings() -> None:
     assert lines[2] == "10 train rows, 5 test rows: 1 finding failing, 1 accepted."
     clean = _markdown(Report(10, 5, ())).splitlines()
     assert clean[2] == "10 train rows, 5 test rows: 0 findings failing, 0 accepted."
+
+
+def test_the_summary_lists_stale_acceptances(tmp_path: Path) -> None:
+    train, test = _write(tmp_path, leak=False)
+    summary = tmp_path / "summary.md"
+    args = [str(train), str(test), "--target", "churned", "--summary", str(summary)]
+    assert main([*args, "--accept", "single_feature:cancel_reason"]) == 0
+    text = summary.read_text()
+    assert "No leakage found." in text
+    assert text.endswith(
+        "Acceptances that matched no finding, safe to remove:\n\n- `single_feature:cancel_reason`\n"
+    )

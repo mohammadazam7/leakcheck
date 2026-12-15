@@ -111,6 +111,8 @@ summary and on the pull request, and the step fails because the exit status is 1
 run's summary page, with accepted findings listed and marked, so a reviewer sees what
 was waved through as well as what failed. Each row has a status (`fails` or
 `accepted`), the check, the column and the same finding text as the plain output.
+Acceptances that matched no finding are listed under the table as safe to remove, since
+the run's summary page does not show what leakcheck writes to standard error.
 This repository's own CI runs it on the made-up churn split above, where finding the
 planted leaks is the pass, so every run's summary page shows the table.
 
