@@ -92,7 +92,7 @@ def _plural(n: int, word: str) -> str:
 def _markdown(
     report: Report,
     accepted: Sequence[Finding] = (),
-    stale: Sequence[tuple[Check, str | None]] = (),
+    stale: Sequence[tuple[Check, str]] = (),
 ) -> str:
     """The report as a Markdown section, for a pull request comment or the job summary
     that GitHub Actions shows on the run page (the file named by
@@ -207,7 +207,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         print(_github(report) if args.github else _text(report))
     found = {(f.check, f.column) for f in waved}
-    stale = sorted(accepted - found, key=lambda pair: (pair[0].value, pair[1] or ""))
+    stale = sorted(accepted - found, key=lambda pair: (pair[0].value, pair[1]))
     if args.summary is not None:
         try:
             with args.summary.open("a", encoding="utf-8") as summary:
