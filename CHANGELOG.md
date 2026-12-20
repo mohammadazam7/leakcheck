@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-20
+
+First stable release. The command-line options and the JSON output follow semantic
+versioning from here.
+
 ### Added
 - The `--summary` section lists acceptances that matched no finding.
 - The `--summary` heading counts failing and accepted findings.
