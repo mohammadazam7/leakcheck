@@ -35,7 +35,7 @@ sending them anywhere. The source is in [`playground/`](playground/).
 ## Install
 
 ```bash
-pip install git+https://github.com/mohammadazam7/leakcheck@v0.1.0
+pip install git+https://github.com/mohammadazam7/leakcheck@v1.0.0
 ```
 
 Python 3.11 or later. The only dependency is pyarrow.
@@ -103,7 +103,7 @@ With `--github`, each finding is printed as an error annotation, so it shows on 
 summary and on the pull request, and the step fails because the exit status is 1:
 
 ```yaml
-- run: pip install git+https://github.com/mohammadazam7/leakcheck
+- run: pip install git+https://github.com/mohammadazam7/leakcheck@v1.0.0
 - run: leakcheck data/train.parquet data/test.parquet --target churned --entity customer_id --github
 ```
 
@@ -116,8 +116,12 @@ the run's summary page does not show what leakcheck writes to standard error.
 This repository's own CI runs it on the made-up churn split above, where finding the
 planted leaks is the pass, so every run's summary page shows the table.
 
-`--github` and `--summary` are on the main branch and not in v0.1.0, so the install line
-above has no tag; pin it to the next release once there is one.
+## Status
+
+Version 1.0.0. The checks, accepting findings from the command line or a file, the
+GitHub Actions annotations, the job summary and the browser playground are complete and
+tested in CI on Python 3.11 to 3.13. The command-line options and the JSON output follow
+semantic versioning from here.
 
 ## Limits
 
